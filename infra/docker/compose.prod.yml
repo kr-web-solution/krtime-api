@@ -1,4 +1,7 @@
-# Hosts: set TRAEFIK_API_HOST / TRAEFIK_WEB_HOST (defaults match KRTime production domain).
+# Production compose for Dokploy (no Traefik).
+# Point Dokploy domains:
+#   api-attendance.krwebsolution.com  → api:8010
+#   attendance.krwebsolution.com      → web:3000
 services:
   api:
     image: ${KRTIME_API_IMAGE:-krtime-api:latest}
@@ -6,30 +9,21 @@ services:
       - ../../.env.production
     environment:
       APP_ENV: production
+    ports:
+      - "8010:8010"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8010/health/ready"]
       interval: 15s
       timeout: 5s
       retries: 5
     mem_limit: 512m
-    labels:
-      - traefik.enable=true
-      # Public API (no /metrics on this router)
-      - traefik.http.routers.krtime-api.rule=Host(`${TRAEFIK_API_HOST:-attendance.krwebsolution.com}`) && !PathPrefix(`/metrics`)
-      - traefik.http.routers.krtime-api.tls.certresolver=letsencrypt
-      - traefik.http.routers.krtime-api.entrypoints=websecure
-      - traefik.http.services.krtime-api.loadbalancer.server.port=8010
-      # Metrics: basic-auth + optional internal network only
-      - traefik.http.middlewares.krtime-metrics-auth.basicauth.users=${METRICS_BASIC_AUTH:-}
-      - traefik.http.routers.krtime-metrics.rule=Host(`${TRAEFIK_API_HOST:-attendance.krwebsolution.com}`) && PathPrefix(`/metrics`)
-      - traefik.http.routers.krtime-metrics.tls.certresolver=letsencrypt
-      - traefik.http.routers.krtime-metrics.entrypoints=websecure
-      - traefik.http.routers.krtime-metrics.middlewares=krtime-metrics-auth
-      - traefik.http.routers.krtime-metrics.service=krtime-api
+    depends_on:
+      - valkey
+    volumes:
+      - krtime_storage:/data/storage
 
   worker:
     image: ${KRTIME_API_IMAGE:-krtime-api:latest}
-    # Must run ARQ — plain `python -m app.workers.runner` previously only printed help.
     command: ["python", "-m", "arq", "app.workers.runner.WorkerSettings"]
     env_file:
       - ../../.env.production
@@ -41,15 +35,28 @@ services:
 
   web:
     image: ${KRTIME_WEB_IMAGE:-krtime-web:latest}
+    environment:
+      # Build-time NEXT_PUBLIC_* must already be baked into the image.
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
     mem_limit: 384m
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.krtime-web.rule=Host(`${TRAEFIK_WEB_HOST:-app.krwebsolution.com}`)
-      - traefik.http.routers.krtime-web.tls.certresolver=letsencrypt
-      - traefik.http.routers.krtime-web.entrypoints=websecure
-      - traefik.http.services.krtime-web.loadbalancer.server.port=3000
 
   valkey:
     image: valkey/valkey:8
-    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    command:
+      [
+        "valkey-server",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        "--maxmemory",
+        "96mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+      ]
     mem_limit: 128m
+
+volumes:
+  krtime_storage:

@@ -79,13 +79,14 @@ k6 run -e BASE_URL=http://127.0.0.1:8010 infra/load/k6-smoke.js
 
 ## Production deploy + rollback rehearsal
 
-1. **Pre-deploy:** fill `.env.production` (API / admin / Android) — hosts default to `attendance.krwebsolution.com` / `app.krwebsolution.com`; `alembic upgrade head`.
-2. **Deploy:** from `krtime-api`:  
-   `docker compose -f infra/docker/compose.prod.yml --env-file .env.production pull && up -d`  
-   Confirm **worker** command is ARQ (`python -m arq app.workers.runner.WorkerSettings`).
-3. **Gate:** `/health/ready` 200; Traefik routes green; worker logs show ARQ started; Valkey reachable.
+1. **Pre-deploy:** fill `.env.production` (Dokploy):  
+   UI `https://attendance.krwebsolution.com` · API `https://api-attendance.krwebsolution.com`; `alembic upgrade head`.
+2. **Deploy:** Dokploy (or compose without Traefik):  
+   `docker compose -f infra/docker/compose.prod.yml --env-file .env.production up -d`  
+   Confirm **worker** runs ARQ (`python -m arq app.workers.runner.WorkerSettings`).
+3. **Gate:** `https://api-attendance.krwebsolution.com/health/ready` 200; UI loads; worker + Valkey up.
 4. **Post-deploy ops:** Offices → enable `monitoring_enabled` per branch; publish privacy + monitoring consent notices; rebuild admin UI + release APK with prod API URL.
-5. **Rollback:** `docker compose ... up -d` previous image tags; DB migrate down only if migration is reversible and rehearsed — prefer forward-fix otherwise.
+5. **Rollback:** redeploy previous image tags; DB migrate down only if reversible — prefer forward-fix.
 6. Record rehearsal date in `docs/PHASE_7_REPORT.md` / change log.
 
 ### Deploy-time secrets checklist (owner)
@@ -93,17 +94,17 @@ k6 run -e BASE_URL=http://127.0.0.1:8010 infra/load/k6-smoke.js
 | Item | Where | Notes |
 | --- | --- | --- |
 | Postgres | `DATABASE_URL` | `postgresql+asyncpg://…` |
-| Valkey/Redis | `VALKEY_URL` | `redis://valkey:6379/0` in compose |
+| Valkey/Redis | `VALKEY_URL` | `redis://valkey:6379/0` in compose / Dokploy service |
 | JWT + encryption | `JWT_SECRET`, `DATA_ENCRYPTION_KEY` | Generate strong secrets; never reuse from .example |
 | Bootstrap admin | `BOOTSTRAP_ADMIN_*` | First Super Admin |
-| Public URLs / CORS | `API_PUBLIC_URL`, `WEB_PUBLIC_URL`, `CORS_ORIGINS` | HTTPS; `REFRESH_COOKIE_SECURE=true` |
-| Traefik hosts | `TRAEFIK_API_HOST`, `TRAEFIK_WEB_HOST` | Match public DNS |
-| File storage | `STORAGE_PATH` | Mount persistent volume (payslips/uploads) |
+| Public URLs / CORS | `API_PUBLIC_URL`, `WEB_PUBLIC_URL`, `CORS_ORIGINS` | API + UI hosts above; `REFRESH_COOKIE_SECURE=true` |
+| Dokploy domains | Panel DNS | UI → web:3000 · API → api:8010 |
+| File storage | `STORAGE_PATH` | Persistent volume (payslips/uploads) |
 | SMTP (optional) | `SMTP_*` | Payslip email + geofence manager digest |
 | FCM (optional) | `FCM_*` | Push; apps also need sender/pin in Android `.env` |
-| Admin UI | `NEXT_PUBLIC_API_URL` | Build-time API origin |
-| Android APKs | `API_BASE_URL` | Production API; rebuild release APKs after setting |
-| Consent notices | Admin → Offices | Publish current privacy + monitoring versions before go-live |
+| Admin UI | `NEXT_PUBLIC_API_URL` | Build-time → `https://api-attendance.krwebsolution.com` |
+| Android APKs | `API_BASE_URL` | Same API host; rebuild release APKs |
+| Consent notices | Admin → Offices | Publish privacy + monitoring before go-live |
 | Branch monitoring | Office policy | `monitoring_enabled` defaults **off** — enable per office |
 
 ## Incidents

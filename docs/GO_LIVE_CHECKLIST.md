@@ -8,7 +8,7 @@ Use before first production cutover.
 - [ ] Valkey running (`VALKEY_URL`)
 - [ ] API image healthy: `GET /health/ready` → 200
 - [ ] ARQ worker running (`python -m arq app.workers.runner.WorkerSettings` or compose `worker` service)
-- [ ] Traefik / tunnel hosts match `API_PUBLIC_URL` / `WEB_PUBLIC_URL`
+- [ ] Dokploy domains: UI `attendance.krwebsolution.com` → web:3000, API `api-attendance.krwebsolution.com` → api:8010
 - [ ] `REFRESH_COOKIE_SECURE=true` on HTTPS
 - [ ] Persistent volume for `STORAGE_PATH`
 - [ ] Secrets rotated (`JWT_SECRET`, `DATA_ENCRYPTION_KEY`) — not example placeholders
