@@ -42,13 +42,16 @@ async def send_email(
     try:
         import aiosmtplib
 
+        # Port 465 = implicit TLS; 587 = STARTTLS when SMTP_TLS=true.
+        use_implicit_tls = s.smtp_port == 465
         await aiosmtplib.send(
             msg,
             hostname=s.smtp_host,
             port=s.smtp_port,
             username=s.smtp_user or None,
             password=s.smtp_password or None,
-            start_tls=s.smtp_tls,
+            use_tls=use_implicit_tls,
+            start_tls=(s.smtp_tls and not use_implicit_tls),
         )
         return True
     except Exception:  # noqa: BLE001
