@@ -25,3 +25,7 @@ google-services.json
 *-firebase-adminsdk-*.json
 *firebase-adminsdk*.json
 
+
+secrets/
+DOKPLOY.env
+
