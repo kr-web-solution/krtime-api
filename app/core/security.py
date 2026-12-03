@@ -1,4 +1,4 @@
-"""Password hashing and JWT helpers."""
+"""Password hashing (Argon2id) and JWT helpers — secrets from Settings only."""
 
 from __future__ import annotations
 
@@ -8,75 +8,95 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from jose import JWTError, jwt
 
 from app.core.config import get_settings
 
-_password_hasher = PasswordHasher(
-    time_cost=3,
-    memory_cost=65536,
-    parallelism=2,
-    hash_len=32,
-    salt_len=16,
+_ph = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)
+
+
+COMMON_PASSWORDS = frozenset(
+    {
+        "password",
+        "password123",
+        "1234567890",
+        "qwerty1234",
+        "admin12345",
+        "changeme123",
+        "welcome123",
+        "letmein1234",
+    }
 )
 
 
 def hash_password(password: str) -> str:
-    return _password_hasher.hash(password)
+    return _ph.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
-        return _password_hasher.verify(password_hash, password)
+        return _ph.verify(password_hash, password)
     except VerifyMismatchError:
         return False
 
 
-def needs_rehash(password_hash: str) -> bool:
-    return _password_hasher.check_needs_rehash(password_hash)
+def validate_password_strength(password: str) -> str | None:
+    """Min 8 chars; must include upper, lower, digit, and a symbol."""
+    if len(password) < 8:
+        return "Password must be at least 8 characters"
+    if not any(c.isupper() for c in password):
+        return "Password must include an uppercase letter"
+    if not any(c.islower() for c in password):
+        return "Password must include a lowercase letter"
+    if not any(c.isdigit() for c in password):
+        return "Password must include a number"
+    if not any(not c.isalnum() for c in password):
+        return "Password must include a special character"
+    if password.lower() in COMMON_PASSWORDS:
+        return "Password is too common"
+    return None
 
 
 def create_access_token(
     *,
-    subject: UUID,
-    role: str,
-    employee_id: UUID | None = None,
-    extra: dict[str, Any] | None = None,
+    user_id: UUID,
+    organization_id: UUID,
+    session_id: UUID,
+    token_version: int,
 ) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
-    payload: dict[str, Any] = {
-        "sub": str(subject),
-        "role": role,
-        "type": "access",
+    payload = {
+        "sub": str(user_id),
+        "org": str(organization_id),
+        "sid": str(session_id),
+        "tv": token_version,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_access_token_minutes),
+        "type": "access",
     }
-    if employee_id is not None:
-        payload["employee_id"] = str(employee_id)
-    if extra:
-        payload.update(extra)
-    return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def decode_token(token: str, *, expected_type: str | None = "access") -> dict[str, Any]:
+def decode_access_token(token: str) -> dict[str, Any] | None:
     settings = get_settings()
-    payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
-    if expected_type is not None and payload.get("type") != expected_type:
-        raise jwt.InvalidTokenError("unexpected token type")
-    return payload
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+        if payload.get("type") != "access":
+            return None
+        return payload
+    except JWTError:
+        return None
 
 
-def generate_refresh_token() -> str:
-    return secrets.token_urlsafe(48)
+def new_refresh_token() -> tuple[str, str]:
+    """Return (raw_token, sha256_hex_hash)."""
+    raw = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return raw, digest
 
 
 def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
-
-
-def generate_enrollment_code(length: int = 8) -> str:
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    return "".join(secrets.choice(alphabet) for _ in range(length))

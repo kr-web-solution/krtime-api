@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8"/>
+  <title>சம்பள சீட்டு {{ payslip_no }}</title>
+  <style>
+    @page { size: A4; margin: 18mm; }
+    body { font-family: "Noto Sans Tamil", "Noto Sans", "DejaVu Sans", sans-serif; font-size: 11pt; color: #1a1a1a; }
+    h1 { font-size: 16pt; margin: 0 0 4px; }
+    .muted { color: #555; font-size: 9pt; }
+    .header { border-bottom: 2px solid #1a1a1a; padding-bottom: 10px; margin-bottom: 14px; }
+    .grid { display: table; width: 100%; margin-bottom: 12px; }
+    .grid .col { display: table-cell; width: 50%; vertical-align: top; }
+    table.lines { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
+    table.lines th, table.lines td { border-bottom: 1px solid #ddd; padding: 5px 4px; text-align: left; }
+    table.lines td.amt, table.lines th.amt { text-align: right; }
+    .footer { margin-top: 20px; font-size: 8pt; color: #666; border-top: 1px solid #ccc; padding-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>{{ org_name }}</h1>
+    <div class="muted">{{ office_name }} · சம்பள சீட்டு</div>
+  </div>
+  <div class="grid">
+    <div class="col">
+      <div><strong>{{ employee_name }}</strong></div>
+      <div class="muted">குறியீடு: {{ employee_code }}</div>
+      <div class="muted">காலம்: {{ period_label }}</div>
+    </div>
+    <div class="col" style="text-align:right">
+      <div><strong>{{ payslip_no }}</strong></div>
+      <div class="muted">பதிப்பு {{ version }}</div>
+      <div class="muted">ஊதிய நாட்கள்: {{ paid_days }} · LOP: {{ lop_days }}</div>
+    </div>
+  </div>
+
+  <table class="lines">
+    <thead><tr><th>வருவாய்</th><th class="amt">தொகை (INR)</th></tr></thead>
+    <tbody>
+      {% for row in earnings %}
+      <tr><td>{{ row.name }}</td><td class="amt">{{ row.amount }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="lines">
+    <thead><tr><th>பிடித்தம்</th><th class="amt">தொகை (INR)</th></tr></thead>
+    <tbody>
+      {% for row in deductions %}
+      <tr><td>{{ row.name }}</td><td class="amt">{{ row.amount }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if employer %}
+  <table class="lines">
+    <thead><tr><th>முதலாளி பங்களிப்பு</th><th class="amt">தொகை (INR)</th></tr></thead>
+    <tbody>
+      {% for row in employer %}
+      <tr><td>{{ row.name }}</td><td class="amt">{{ row.amount }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <div>
+    <div>மொத்தம்: <strong>{{ gross }}</strong></div>
+    <div>மொத்த பிடித்தம்: <strong>{{ total_deductions }}</strong></div>
+    <div>நிகர ஊதியம்: <strong>{{ net }}</strong></div>
+    <div class="muted">{{ net_in_words }}</div>
+  </div>
+
+  <div class="footer">
+    சரிபார்ப்பு: {{ verification_hint }} · {{ verify_url }}
+  </div>
+</body>
+</html>

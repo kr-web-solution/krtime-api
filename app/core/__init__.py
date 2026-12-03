@@ -1,1 +1,1 @@
-"""Core configuration and infrastructure."""
+"""Core infrastructure: config, db, security, logging."""

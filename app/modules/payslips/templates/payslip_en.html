@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Payslip {{ payslip_no }}</title>
+  <style>
+    @page { size: A4; margin: 18mm; }
+    body { font-family: "Noto Sans", "DejaVu Sans", sans-serif; font-size: 11pt; color: #1a1a1a; }
+    h1 { font-size: 16pt; margin: 0 0 4px; }
+    .muted { color: #555; font-size: 9pt; }
+    .header { border-bottom: 2px solid #1a1a1a; padding-bottom: 10px; margin-bottom: 14px; }
+    .grid { display: table; width: 100%; margin-bottom: 12px; }
+    .grid .col { display: table-cell; width: 50%; vertical-align: top; }
+    table.lines { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
+    table.lines th, table.lines td { border-bottom: 1px solid #ddd; padding: 5px 4px; text-align: left; }
+    table.lines td.amt, table.lines th.amt { text-align: right; }
+    .totals { margin-top: 8px; }
+    .totals strong { font-size: 12pt; }
+    .footer { margin-top: 20px; font-size: 8pt; color: #666; border-top: 1px solid #ccc; padding-top: 8px; }
+    .verify { font-family: monospace; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>{{ org_name }}</h1>
+    <div class="muted">{{ office_name }} · Payslip</div>
+  </div>
+  <div class="grid">
+    <div class="col">
+      <div><strong>{{ employee_name }}</strong></div>
+      <div class="muted">Code: {{ employee_code }}</div>
+      <div class="muted">Period: {{ period_label }}</div>
+    </div>
+    <div class="col" style="text-align:right">
+      <div><strong>{{ payslip_no }}</strong></div>
+      <div class="muted">Version {{ version }}</div>
+      <div class="muted">Paid days: {{ paid_days }} · LOP: {{ lop_days }}</div>
+    </div>
+  </div>
+
+  <table class="lines">
+    <thead><tr><th>Earnings</th><th class="amt">Amount (INR)</th></tr></thead>
+    <tbody>
+      {% for row in earnings %}
+      <tr><td>{{ row.name }}</td><td class="amt">{{ row.amount }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="lines">
+    <thead><tr><th>Deductions</th><th class="amt">Amount (INR)</th></tr></thead>
+    <tbody>
+      {% for row in deductions %}
+      <tr><td>{{ row.name }}</td><td class="amt">{{ row.amount }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if employer %}
+  <table class="lines">
+    <thead><tr><th>Employer contributions</th><th class="amt">Amount (INR)</th></tr></thead>
+    <tbody>
+      {% for row in employer %}
+      <tr><td>{{ row.name }}</td><td class="amt">{{ row.amount }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <div class="totals">
+    <div>Gross: <strong>{{ gross }}</strong></div>
+    <div>Total deductions: <strong>{{ total_deductions }}</strong></div>
+    <div>Net pay: <strong>{{ net }}</strong></div>
+    <div class="muted">{{ net_in_words }}</div>
+  </div>
+
+  <div class="footer">
+    Verification code: <span class="verify">{{ verification_hint }}</span>
+    · Verify at {{ verify_url }}
+    · This document is computer-generated. SHA-256 of PDF is stored server-side.
+  </div>
+</body>
+</html>

@@ -1,99 +1,98 @@
-"""Application settings loaded from environment."""
+"""Pydantic Settings — fail fast on missing required config. Secrets only from env."""
+
+from __future__ import annotations
 
 from functools import lru_cache
-from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-# krtime-api/app/core/config.py → repo root .env (Dokploy / local also set env vars)
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_ENV_CANDIDATES = (
-    Path(".env"),
-    _REPO_ROOT / ".env",
-    Path(__file__).resolve().parents[2] / ".env",  # krtime-api/.env
-)
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=tuple(str(p) for p in _ENV_CANDIDATES if p.is_file()) or (".env",),
+        env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
-    app_name: str = "KRTime"
-    app_env: str = "development"
-    api_public_url: str = "http://localhost:8000"
-    admin_public_url: str = "http://localhost:3000"
-    cors_origins: str = (
-        "http://localhost:3010,http://127.0.0.1:3010,"
-        "http://localhost:3000,http://127.0.0.1:3000"
-    )
+    app_name: str = Field(alias="APP_NAME")
+    app_env: str = Field(alias="APP_ENV")
+    app_version: str = Field(alias="APP_VERSION")
+    default_timezone: str = Field(alias="DEFAULT_TIMEZONE")
+    default_currency: str = Field(alias="DEFAULT_CURRENCY")
+    default_locale: str = Field(alias="DEFAULT_LOCALE")
 
-    database_url: str = Field(
-        default="postgresql+psycopg://attendguard:attendguard@localhost:5432/attendguard"
-    )
+    api_public_url: str = Field(alias="API_PUBLIC_URL")
+    web_public_url: str = Field(alias="WEB_PUBLIC_URL")
+    cors_origins: str = Field(alias="CORS_ORIGINS")
 
-    jwt_secret: str = Field(default="dev-only-change-me-to-a-long-random-string-48chars")
-    jwt_access_token_minutes: int = 15
-    jwt_refresh_token_days: int = 14
-    refresh_cookie_name: str = "attendguard_refresh"
-    refresh_cookie_secure: bool = False
-    refresh_cookie_samesite: str = "lax"
+    database_url: str = Field(alias="DATABASE_URL")
+    valkey_url: str = Field(alias="VALKEY_URL")
 
-    bootstrap_admin_email: str = "admin@example.com"
-    bootstrap_admin_password: str = "ChangeMeNow!Admin1"
-    bootstrap_admin_name: str = "KRTime Admin"
+    jwt_secret: str = Field(alias="JWT_SECRET")
+    jwt_access_token_minutes: int = Field(alias="JWT_ACCESS_TOKEN_MINUTES")
+    jwt_algorithm: str = Field(alias="JWT_ALGORITHM")
+    refresh_cookie_name: str = Field(default="krtime_refresh", alias="REFRESH_COOKIE_NAME")
+    refresh_cookie_secure: bool = Field(default=False, alias="REFRESH_COOKIE_SECURE")
+    refresh_cookie_samesite: str = Field(default="lax", alias="REFRESH_COOKIE_SAMESITE")
+    refresh_token_days: int = Field(default=14, alias="JWT_REFRESH_TOKEN_DAYS")
 
-    embedding_encryption_key: str = ""
+    data_encryption_key: str = Field(alias="DATA_ENCRYPTION_KEY")
+    storage_path: str = Field(alias="STORAGE_PATH")
+    min_app_version: str = Field(alias="MIN_APP_VERSION")
 
-    default_geofence_radius_m: int = 30
-    qr_window_seconds: int = 30
-    challenge_ttl_seconds: int = 60
-    face_match_threshold: float = 0.363
-    # required | optional | off — off keeps Phase 3-style passthrough for labs without weights
-    face_enforcement: str = "required"
-    review_photo_dir: str = "data/review_photos"
+    bootstrap_admin_email: str = Field(default="", alias="BOOTSTRAP_ADMIN_EMAIL")
+    bootstrap_admin_password: str = Field(default="", alias="BOOTSTRAP_ADMIN_PASSWORD")
+    bootstrap_admin_name: str = Field(default="KRTime Admin", alias="BOOTSTRAP_ADMIN_NAME")
+    bootstrap_org_name: str = Field(default="KR Web Solution", alias="BOOTSTRAP_ORG_NAME")
+    bootstrap_org_code: str = Field(default="KRWS", alias="BOOTSTRAP_ORG_CODE")
 
-    login_max_attempts: int = 5
-    login_lockout_minutes: int = 15
-    # IP login rate limit (Postgres bucket)
-    login_rate_limit: int = 30
-    login_rate_window_seconds: int = 300
-    attendance_rate_limit: int = 60
-    attendance_rate_window_seconds: int = 60
+    api_host: str = Field(default="0.0.0.0", alias="API_HOST")
+    api_port: int = Field(default=8010, alias="API_PORT")
 
-    business_timezone: str = "Asia/Kolkata"
+    # Optional bearer for /metrics in production (also protect via Traefik).
+    metrics_token: str = Field(default="", alias="METRICS_TOKEN")
 
-    # Optional S3-compatible object storage (Dokploy MinIO / R2 / etc.)
-    # Used by backup scripts; review photos stay on volume unless you sync them.
-    s3_endpoint_url: str = ""
-    s3_access_key: str = ""
-    s3_secret_key: str = ""
-    s3_bucket: str = ""
-    s3_region: str = "auto"
+    # Optional FCM HTTP v1 — leave empty to rely on in-app + device poll.
+    fcm_project_id: str = Field(default="", alias="FCM_PROJECT_ID")
+    fcm_credentials_json: str = Field(default="", alias="FCM_CREDENTIALS_JSON")
 
-    # Self-hosted ntfy / UnifiedPush (empty base URL disables outbound push)
-    ntfy_base_url: str = ""
-    ntfy_public_url: str = ""
-    ntfy_admin_topic: str = "krtime-admin"
-    ntfy_token: str = ""
+    # Optional SMTP — payslip / digest email when configured.
+    smtp_host: str = Field(default="", alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SMTP_PORT")
+    smtp_user: str = Field(default="", alias="SMTP_USER")
+    smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
+    smtp_from: str = Field(default="noreply@example.com", alias="SMTP_FROM")
+    smtp_tls: bool = Field(default=True, alias="SMTP_TLS")
 
-    @field_validator("cors_origins", mode="before")
-    @classmethod
-    def _strip_origins(cls, value: object) -> object:
-        return value
+    retention_presence_days: int = Field(default=60, alias="RETENTION_PRESENCE_DAYS")
+    retention_attempts_days: int = Field(default=180, alias="RETENTION_ATTEMPTS_DAYS")
+
+    # Optional S3-compatible object storage (empty = local STORAGE_PATH volume).
+    s3_endpoint_url: str = Field(default="", alias="S3_ENDPOINT_URL")
+    s3_access_key: str = Field(default="", alias="S3_ACCESS_KEY")
+    s3_secret_key: str = Field(default="", alias="S3_SECRET_KEY")
+    s3_bucket: str = Field(default="", alias="S3_BUCKET")
+    s3_region: str = Field(default="auto", alias="S3_REGION")
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
-    def is_production(self) -> bool:
-        return self.app_env.lower() == "production"
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host.strip())
+
+    @property
+    def s3_configured(self) -> bool:
+        return bool(
+            self.s3_endpoint_url.strip()
+            and self.s3_access_key.strip()
+            and self.s3_secret_key.strip()
+            and self.s3_bucket.strip()
+        )
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore[call-arg]

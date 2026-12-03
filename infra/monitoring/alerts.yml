@@ -1,0 +1,40 @@
+# Prometheus alert rules for KRTime (wire into prometheus.yml rule_files).
+groups:
+  - name: krtime
+    rules:
+      - alert: KRTimeAPIDown
+        expr: up{job="krtime-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "KRTime API scrape target down"
+
+      - alert: KRTimeHigh5xx
+        expr: rate(krtime_http_requests_total{status=~"5.."}[5m]) > 0.1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Elevated 5xx rate on KRTime API"
+
+      - alert: KRTimeReadyDegraded
+        # Custom: scrape a blackbox probe against /health/ready or use pushgateway
+        expr: probe_success{job="krtime-ready"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "KRTime /health/ready failing"
+
+      - alert: KRTimeBackupFailed
+        # Set via pushgateway after backup.sh exits non-zero
+        expr: krtime_backup_success == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Nightly backup reported failure"
+
+      - alert: KRTimeKioskOffline
+        expr: krtime_kiosk_offline_minutes > 5
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Kiosk offline more than 5 minutes"
