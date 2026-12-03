@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     bootstrap_org_code: str = Field(default="KRWS", alias="BOOTSTRAP_ORG_CODE")
 
     api_host: str = Field(default="0.0.0.0", alias="API_HOST")
-    api_port: int = Field(default=8010, alias="API_PORT")
+    api_port: int = Field(default=8000, alias="API_PORT")
 
     metrics_token: str = Field(default="", alias="METRICS_TOKEN")
 

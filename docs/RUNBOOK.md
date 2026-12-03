@@ -98,7 +98,7 @@ k6 run -e BASE_URL=http://127.0.0.1:8010 infra/load/k6-smoke.js
 | JWT + encryption | `JWT_SECRET`, `DATA_ENCRYPTION_KEY` | Generate strong secrets; never reuse from .example |
 | Bootstrap admin | `BOOTSTRAP_ADMIN_*` | First Super Admin |
 | Public URLs / CORS | `API_PUBLIC_URL`, `WEB_PUBLIC_URL`, `CORS_ORIGINS` | API + UI hosts above; `REFRESH_COOKIE_SECURE=true` |
-| Dokploy domains | Panel DNS | UI → web:3000 · API → api:8010 |
+| Dokploy domains | Panel DNS | UI → web:3000 · API → api:8000 |
 | File storage | `STORAGE_PATH` | Persistent volume (payslips/uploads) |
 | SMTP (optional) | `SMTP_*` | Payslip email + geofence manager digest |
 | FCM (optional) | `FCM_*` | Push; apps also need sender/pin in Android `.env` |

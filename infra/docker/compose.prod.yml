@@ -1,6 +1,6 @@
 # Production compose for Dokploy (no Traefik).
 # Point Dokploy domains:
-#   api-attendance.krwebsolution.com  → api:8010
+#   api-attendance.krwebsolution.com  → api:8000
 #   attendance.krwebsolution.com      → web:3000
 services:
   api:
@@ -10,9 +10,9 @@ services:
     environment:
       APP_ENV: production
     ports:
-      - "8010:8010"
+      - "8000:8000"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8010/health/ready"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/ready"]
       interval: 15s
       timeout: 5s
       retries: 5
