@@ -1,28 +1,15 @@
-# krtime-api
+# KRTime — Smart Attendance + HRMS
 
-KRTime backend — FastAPI, async SQLAlchemy, Valkey, Alembic.
+Three deployables (v1):
 
-## Setup
+| Folder | Purpose |
+| --- | --- |
+| `krtime-api` | FastAPI backend |
+| `krtime-admin-ui` | Next.js web — Org Admin, Office Admin, and **browser kiosk display** |
+| `krtime-employee-app` | Android employee app (check-in/out, leave, payslips) |
 
-```bash
-cp .env.example .env
-# edit .env with real secrets — never commit .env / .env.production
-py -3.12 -m venv .venv
-.venv\Scripts\activate   # Windows
-pip install -r requirements-dev.txt
-uvicorn app.main:app --host %API_HOST% --port %API_PORT%
-```
+Offices use a browser tablet (Chrome/Edge kiosk mode) for rotating QR; employees check in via the phone app at **MEDIUM** assurance (QR + GPS + device signature). A BLE HIGH Android agent remains a future optional add-on — see `docs/DECISIONS.md`.
 
-## Docker
+Docs: `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md`, `docs/PERMISSIONS.md`, `docs/ATTENDANCE_PROTOCOL.md`, `docs/THREAT_MODEL.md`, `docs/PRIVACY.md`, `docs/ACCEPTANCE_17_1.md`, `docs/SMOKE_CHECKLIST.md`, phase reports.
 
-```bash
-# Compose reads secrets from .env in this repo
-docker compose -f infra/docker/compose.dev.yml --env-file .env up --build
-```
-
-## Tests
-
-```bash
-pytest
-ruff check app tests
-```
+Quick start: see `docs/RUNBOOK.md`.
