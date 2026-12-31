@@ -45,11 +45,11 @@ router = APIRouter(prefix="/api/v1/employees", tags=["employees"])
 def _out(e: Employee) -> EmployeeOut:
     return EmployeeOut(
         id=str(e.id),
-        organization_id=str(e.organization_id),
         employee_code=e.employee_code,
         full_name=e.full_name,
         email=e.email,
         phone=e.phone,
+        gender=e.gender,
         department_id=str(e.department_id) if e.department_id else None,
         designation_id=str(e.designation_id) if e.designation_id else None,
         primary_office_id=str(e.primary_office_id) if e.primary_office_id else None,
@@ -126,26 +126,54 @@ async def create_employee(
     db: Annotated[AsyncSession, Depends(get_db)],
     current: Annotated[CurrentUser, Depends(require("employees.create"))],
 ) -> EmployeeOut:
+    from app.modules.billing.router import assert_seat_available
+
+    await assert_seat_available(db, current.actor.organization_id)
+    from app.core.phone import normalize_phone, phone_as_email, validate_gender
+
     user_id = None
+    phone_norm = normalize_phone(payload.phone)
+    gender = validate_gender(payload.gender)
     if payload.create_login:
-        if not payload.email or not payload.login_password:
-            raise HTTPException(status_code=400, detail="email and login_password required")
+        if not phone_norm or not payload.login_password:
+            raise HTTPException(
+                status_code=400,
+                detail="phone and login_password required to create a login",
+            )
+        if not gender:
+            raise HTTPException(
+                status_code=400,
+                detail="gender is required (male, female, other, prefer_not)",
+            )
         err = validate_password_strength(payload.login_password)
         if err:
             raise HTTPException(status_code=400, detail=err)
-        email = str(payload.email).lower()
+        email = (
+            str(payload.email).lower()
+            if payload.email
+            else phone_as_email(phone_norm)
+        )
         org_id = current.actor.organization_id
+        phone_user = await db.scalar(
+            select(User).where(User.phone == phone_norm, User.deleted_at.is_(None))
+        )
+        if phone_user is not None and phone_user.organization_id != org_id:
+            raise HTTPException(status_code=409, detail="Mobile number already registered")
         existing = await db.scalar(
             select(User).where(
                 User.organization_id == org_id,
                 User.email == email,
             )
         )
+        if existing is None and phone_user is not None:
+            existing = phone_user
         if existing is not None and (
             existing.deleted_at is not None or existing.status in {"disabled", "locked"}
         ):
             existing.deleted_at = None
             existing.full_name = payload.full_name
+            existing.phone = phone_norm
+            existing.gender = gender
             existing.password_hash = hash_password(payload.login_password)
             existing.must_change_password = True
             existing.status = "active"
@@ -161,11 +189,13 @@ async def create_employee(
             if old_link is not None:
                 old_link.user_id = None
         elif existing is not None:
-            raise HTTPException(status_code=409, detail="A user with this email already exists")
+            raise HTTPException(status_code=409, detail="A user with this phone/email already exists")
         else:
             user = User(
                 organization_id=org_id,
                 email=email,
+                phone=phone_norm,
+                gender=gender,
                 full_name=payload.full_name,
                 password_hash=hash_password(payload.login_password),
                 must_change_password=True,
@@ -217,7 +247,8 @@ async def create_employee(
         employee_code=payload.employee_code,
         full_name=payload.full_name,
         email=str(payload.email).lower() if payload.email else None,
-        phone=payload.phone,
+        phone=phone_norm or payload.phone,
+        gender=gender or payload.gender,
         department_id=UUID(payload.department_id) if payload.department_id else None,
         designation_id=UUID(payload.designation_id) if payload.designation_id else None,
         primary_office_id=primary_office_id,

@@ -241,6 +241,30 @@ async def _build_attendance_inputs(
     if absent < ZERO:
         absent = ZERO
 
+    tip_total = ZERO
+    try:
+        from app.models.workforce import TipLine, TipPool
+
+        tip_rows = (
+            await db.execute(
+                select(TipLine)
+                .join(TipPool, TipPool.id == TipLine.tip_pool_id)
+                .where(
+                    TipLine.employee_id == employee.id,
+                    TipPool.status == "DISTRIBUTED",
+                    TipPool.work_date >= period.start_date,
+                    TipPool.work_date <= period.end_date,
+                )
+            )
+        ).scalars().all()
+        tip_total = q(sum((t.amount for t in tip_rows), ZERO))
+    except Exception:  # noqa: BLE001
+        tip_total = ZERO
+
+    hours_worked = q(
+        Decimal(sum(int(s.total_minutes or 0) for s in sessions)) / Decimal(60)
+    )
+
     att = AttendanceInputs(
         calendar_days=days,
         weekly_off_days=0,
@@ -254,6 +278,11 @@ async def _build_attendance_inputs(
         overtime_minutes=ot_mins,
         loan_emi=loan_emi,
         reimbursement_total=reimb_total,
+        wage_model=getattr(employee, "wage_model", None) or "monthly",
+        wage_rate=q(getattr(employee, "wage_rate", None) or ZERO),
+        hours_worked=hours_worked,
+        shifts_worked=q(present),
+        tip_total=tip_total,
     )
     return att, exceptions
 

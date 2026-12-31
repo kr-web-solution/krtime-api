@@ -55,21 +55,42 @@ async def _bump_rate(email: str, ip: str | None) -> None:
 async def login(
     db: AsyncSession,
     *,
-    email: str,
+    email: str | None = None,
+    phone: str | None = None,
+    identifier: str | None = None,
     password: str,
     settings: Settings,
     ip: str | None,
     user_agent: str | None,
 ) -> tuple[str, str, User, uuid.UUID]:
-    if await _rate_limited(email, ip):
+    from app.core.phone import looks_like_phone, normalize_phone
+
+    raw_id = (identifier or phone or email or "").strip()
+    rate_key = raw_id.lower()
+    if await _rate_limited(rate_key, ip):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many attempts",
         )
 
-    user = await db.scalar(
-        select(User).where(User.email == email.lower(), User.deleted_at.is_(None))
-    )
+    user: User | None = None
+    if looks_like_phone(raw_id) or phone:
+        norm = normalize_phone(phone or raw_id)
+        if norm:
+            user = await db.scalar(
+                select(User).where(User.phone == norm, User.deleted_at.is_(None))
+            )
+            # Also try raw digits match for older rows
+            if user is None:
+                user = await db.scalar(
+                    select(User).where(User.phone == raw_id.strip(), User.deleted_at.is_(None))
+                )
+    if user is None and ("@" in raw_id or email):
+        mail = (email or raw_id).strip().lower()
+        user = await db.scalar(
+            select(User).where(User.email == mail, User.deleted_at.is_(None))
+        )
+
     ok = (
         user is not None
         and user.status == "active"
@@ -77,7 +98,7 @@ async def login(
     )
     db.add(
         LoginAttempt(
-            email=email.lower(),
+            email=rate_key[:255],
             ip_address=ip,
             success=bool(ok),
             reason=None if ok else "invalid",
@@ -85,7 +106,7 @@ async def login(
         )
     )
     if not ok:
-        await _bump_rate(email, ip)
+        await _bump_rate(rate_key, ip)
         await db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_LOGIN_ERROR)
 
@@ -305,6 +326,8 @@ async def me_payload(db: AsyncSession, user: User) -> dict:
     return {
         "id": str(user.id),
         "email": user.email,
+        "phone": user.phone,
+        "gender": user.gender,
         "full_name": user.full_name,
         "organization_id": str(user.organization_id),
         "employee_id": str(emp_id) if emp_id else None,

@@ -21,7 +21,7 @@ from app.models.hr import (
     RegularizationRequest,
     Shift,
 )
-from app.models.identity import LoginAttempt, RefreshToken, User
+from app.models.identity import LoginAttempt, RefreshToken, SignupDraft, User
 from app.models.kiosks import KioskProvisioningCode, OfficeKiosk
 from app.models.notifications import Notification, PushToken
 from app.models.org import Department, Designation, Office, Organization
@@ -46,6 +46,20 @@ from app.models.people import Employee, EmployeeHistory, EmployeeOfficeAssignmen
 from app.models.presence import PresenceAlert, PresenceEvent, PresenceSession
 from app.models.rbac import Permission, Role, RolePermission, UserRole
 from app.models.trusted_devices import DeviceChangeRequest, UserWorkstation
+from app.models.workforce import (
+    BreakEvent,
+    OpenShift,
+    OrganizationSubscription,
+    RosterAssignment,
+    ShiftRotation,
+    ShiftSwapRequest,
+    SubscriptionPlan,
+    TaskAssignment,
+    TaskTemplate,
+    TipLine,
+    TipPool,
+    WhatsAppMessageLog,
+)
 
 __all__ = [
     "Organization",
@@ -55,6 +69,7 @@ __all__ = [
     "User",
     "RefreshToken",
     "LoginAttempt",
+    "SignupDraft",
     "Employee",
     "EmployeeOfficeAssignment",
     "EmployeeHistory",
@@ -107,4 +122,16 @@ __all__ = [
     "PayslipBulkJob",
     "UserWorkstation",
     "DeviceChangeRequest",
+    "BreakEvent",
+    "RosterAssignment",
+    "OpenShift",
+    "ShiftSwapRequest",
+    "ShiftRotation",
+    "TaskTemplate",
+    "TaskAssignment",
+    "TipPool",
+    "TipLine",
+    "SubscriptionPlan",
+    "OrganizationSubscription",
+    "WhatsAppMessageLog",
 ]

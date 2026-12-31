@@ -8,8 +8,9 @@ from pydantic import BaseModel, EmailStr, Field
 class EmployeeCreate(BaseModel):
     employee_code: str = Field(min_length=1, max_length=40)
     full_name: str = Field(min_length=2, max_length=160)
-    email: EmailStr | None = None
     phone: str | None = None
+    gender: str | None = None
+    email: EmailStr | None = None
     department_id: str | None = None
     designation_id: str | None = None
     primary_office_id: str | None = None
@@ -34,11 +35,12 @@ class EmployeeUpdate(BaseModel):
 
 class EmployeeOut(BaseModel):
     id: str
-    organization_id: str
+    # organization_id omitted — always the caller's org (authz already scoped).
     employee_code: str
     full_name: str
     email: str | None
     phone: str | None
+    gender: str | None = None
     department_id: str | None
     designation_id: str | None
     primary_office_id: str | None

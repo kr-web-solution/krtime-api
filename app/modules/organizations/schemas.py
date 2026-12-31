@@ -63,7 +63,7 @@ class OfficeUpdate(BaseModel):
 
 class OfficeOut(BaseModel):
     id: str
-    organization_id: str
+    # organization_id omitted — always the caller's org.
     name: str
     code: str
     address: str | None = None
@@ -86,7 +86,6 @@ class DepartmentOut(BaseModel):
     id: str
     name: str
     parent_id: str | None
-    organization_id: str
 
 
 class DesignationIn(BaseModel):
@@ -98,4 +97,3 @@ class DesignationOut(BaseModel):
     id: str
     name: str
     level: int
-    organization_id: str

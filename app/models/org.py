@@ -23,6 +23,9 @@ class Organization(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    # office | restaurant | retail | clinic | field | mixed
+    industry_profile: Mapped[str] = mapped_column(String(40), nullable=False, default="office")
+    feature_flags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
     offices: Mapped[list[Office]] = relationship(back_populates="organization")
 

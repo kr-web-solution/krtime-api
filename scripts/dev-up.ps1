@@ -1,5 +1,6 @@
-﻿# KRTime local stack: API (:8010) + Admin UI (:3010) + Cloudflare tunnel
+﻿# KRTime local stack: API (:8010) + Admin UI (:3200) + Cloudflare tunnel
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\dev-up.ps1
+# Note: :3010 is often blocked by Windows excluded port ranges — UI uses :3200.
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -30,18 +31,18 @@ if (-not (Test-Port 8010)) {
   Write-Host "API already on :8010"
 }
 
-if (-not (Test-Port 3010)) {
-  Write-Host "Starting Admin UI on :3010…"
+if (-not (Test-Port 3200)) {
+  Write-Host "Starting Admin UI on :3200…"
   Start-Process -FilePath (Join-Path $NodeBin "npm.cmd") -ArgumentList "run","dev" -WorkingDirectory $Ui -WindowStyle Minimized
 } else {
-  Write-Host "UI already on :3010"
+  Write-Host "UI already on :3200"
 }
 
 if (Test-Path $Cloudflared) {
   $cf = Get-Process cloudflared -ErrorAction SilentlyContinue
   if (-not $cf) {
-    Write-Host "Starting Cloudflare tunnel…"
-    Start-Process -FilePath $Cloudflared -ArgumentList "tunnel","--config",$TunnelConfig,"run" -WindowStyle Minimized
+    Write-Host "Starting Cloudflare tunnel (http2)…"
+    Start-Process -FilePath $Cloudflared -ArgumentList "tunnel","--protocol","http2","--config",$TunnelConfig,"run" -WindowStyle Minimized
   } else {
     Write-Host "cloudflared already running"
   }
@@ -50,7 +51,7 @@ if (Test-Path $Cloudflared) {
 }
 
 Write-Host ""
-Write-Host "Admin UI:  http://localhost:3010"
+Write-Host "Admin UI:  http://localhost:3200"
 Write-Host "API docs:  http://127.0.0.1:8010/docs"
-Write-Host "Public:    https://attendance.krwebsolution.com"
+Write-Host "Public API: https://api-attendance.krwebsolution.com"
 Write-Host "Worker:    cd krtime-api; .\.venv\Scripts\python.exe -m arq app.workers.runner.WorkerSettings"

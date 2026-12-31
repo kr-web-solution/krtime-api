@@ -53,6 +53,15 @@ from app.modules.salary.router import router as salary_router
 from app.modules.settings.router import router as settings_router
 from app.modules.shifts.router import router as shifts_router
 from app.modules.trusted_devices.router import router as trusted_devices_router
+from app.modules.screens.router import router as screens_router
+from app.modules.breaks.router import router as breaks_router
+from app.modules.roster.router import router as roster_router
+from app.modules.tasks.router import router as tasks_router
+from app.modules.tips.router import router as tips_router
+from app.modules.wages.router import router as wages_router
+from app.modules.industry.router import router as industry_router
+from app.modules.billing.router import router as billing_router
+from app.modules.billing.router import wa_router as whatsapp_router
 
 REQUESTS = Counter("krtime_http_requests_total", "HTTP requests", ["path"])
 
@@ -173,6 +182,15 @@ def create_app() -> FastAPI:
     app.include_router(reports_router)
     app.include_router(settings_router)
     app.include_router(me_router)
+    app.include_router(screens_router)
+    app.include_router(breaks_router)
+    app.include_router(roster_router)
+    app.include_router(tasks_router)
+    app.include_router(tips_router)
+    app.include_router(wages_router)
+    app.include_router(industry_router)
+    app.include_router(billing_router)
+    app.include_router(whatsapp_router)
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:

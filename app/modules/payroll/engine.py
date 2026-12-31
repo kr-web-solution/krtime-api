@@ -57,6 +57,12 @@ class AttendanceInputs:
     loan_emi: Decimal = ZERO
     reimbursement_total: Decimal = ZERO
     adjustment_total: Decimal = ZERO
+    # Flexible wages (daily/hourly/shift) — when set, adds FLEX_WAGE earning
+    wage_model: str = "monthly"
+    wage_rate: Decimal = ZERO
+    hours_worked: Decimal = ZERO
+    shifts_worked: Decimal = ZERO
+    tip_total: Decimal = ZERO
 
 
 @dataclass
@@ -237,6 +243,42 @@ def calculate_employee(
         )
     lines = merge_lines(all_lines)
 
+    if att.wage_model in {"daily", "hourly", "shift"} and att.wage_rate > ZERO:
+        from app.modules.wages.router import compute_flexible_earning
+
+        flex = compute_flexible_earning(
+            wage_model=att.wage_model,
+            wage_rate=att.wage_rate,
+            present_days=att.present_days,
+            hours_worked=att.hours_worked,
+            shifts_worked=att.shifts_worked or att.present_days,
+        )
+        if flex > ZERO:
+            lines.append(
+                LineResult(
+                    component_id=None,
+                    code="FLEX_WAGE",
+                    name=f"{att.wage_model.title()} wage",
+                    kind="EARNING",
+                    amount=q(flex),
+                    snapshot={
+                        "source": "flexible_wage",
+                        "wage_model": att.wage_model,
+                        "wage_rate": str(att.wage_rate),
+                    },
+                )
+            )
+    if att.tip_total > ZERO:
+        lines.append(
+            LineResult(
+                component_id=None,
+                code="TIPS",
+                name="Tips / commission",
+                kind="EARNING",
+                amount=q(att.tip_total),
+                snapshot={"source": "tips"},
+            )
+        )
     if att.reimbursement_total > ZERO:
         lines.append(
             LineResult(

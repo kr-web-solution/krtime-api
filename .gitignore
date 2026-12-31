@@ -25,7 +25,7 @@ google-services.json
 *-firebase-adminsdk-*.json
 *firebase-adminsdk*.json
 
-
+.venv.broken312
 secrets/
 DOKPLOY.env
 

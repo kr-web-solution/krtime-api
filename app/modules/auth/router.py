@@ -18,8 +18,14 @@ from app.modules.auth.schemas import (
     MeOut,
     MessageOut,
     RefreshIn,
+    SignupDraftIn,
+    SignupDraftOut,
+    SignupIn,
+    SignupOut,
     TokenOut,
 )
+from app.modules.auth import signup as signup_service
+from app.modules.auth import signup_draft as draft_service
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -38,7 +44,7 @@ def _set_refresh_cookie(response: Response, raw: str, settings: Settings) -> Non
 
 def _set_access_cookie(response: Response, access: str, settings: Settings) -> None:
     response.set_cookie(
-        key="krtime_access",
+        key=settings.access_cookie_name,
         value=access,
         httponly=True,
         secure=settings.refresh_cookie_secure,
@@ -46,6 +52,77 @@ def _set_access_cookie(response: Response, access: str, settings: Settings) -> N
         max_age=settings.jwt_access_token_minutes * 60,
         path="/",
     )
+
+
+@router.post("/signup", response_model=SignupOut)
+@public_route
+async def signup(
+    payload: SignupIn,
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> SignupOut:
+    if not payload.accept_terms:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You must accept the terms to create an account",
+        )
+    result = await signup_service.signup_owner(
+        db,
+        payload=payload.model_dump(),
+        ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    if payload.signup_session_token:
+        await draft_service.delete_draft(db, session_token=payload.signup_session_token)
+    _set_refresh_cookie(response, result["refresh_token"], settings)
+    _set_access_cookie(response, result["access_token"], settings)
+    return SignupOut(
+        access_token=result["access_token"],
+        expires_in=settings.jwt_access_token_minutes * 60,
+        must_change_password=False,
+        refresh_token=result["refresh_token"],
+        organization=result["organization"],
+        office=result["office"],
+        user=result["user"],
+    )
+
+
+@router.put("/signup-draft", response_model=SignupDraftOut)
+@public_route
+async def save_signup_draft(
+    payload: SignupDraftIn,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SignupDraftOut:
+    """Save current wizard step so refresh resumes correctly."""
+    data = await draft_service.upsert_draft(
+        db,
+        session_token=payload.session_token,
+        step=payload.step,
+        payload=payload.payload,
+    )
+    return SignupDraftOut(**data)
+
+
+@router.get("/signup-draft/{session_token}", response_model=SignupDraftOut)
+@public_route
+async def load_signup_draft(
+    session_token: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SignupDraftOut:
+    data = await draft_service.require_draft(db, session_token=session_token)
+    return SignupDraftOut(**data)
+
+
+@router.delete("/signup-draft/{session_token}", response_model=MessageOut)
+@public_route
+async def clear_signup_draft(
+    session_token: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> MessageOut:
+    await draft_service.delete_draft(db, session_token=session_token)
+    return MessageOut(message="Draft cleared")
 
 
 @router.post("/login", response_model=TokenOut)
@@ -59,7 +136,9 @@ async def login(
 ) -> TokenOut:
     access, refresh, user, _sid = await auth_service.login(
         db,
-        email=str(payload.email),
+        email=payload.email,
+        phone=payload.phone,
+        identifier=payload.identifier,
         password=payload.password,
         settings=settings,
         ip=request.client.host if request.client else None,
@@ -117,7 +196,7 @@ async def logout(
     user = None
     try:
         current = await get_current_user(
-            request, db, credentials, request.cookies.get("krtime_access")
+            request, db, credentials, request.cookies.get(settings.access_cookie_name)
         )
         user = current.user
     except HTTPException:
@@ -127,7 +206,7 @@ async def logout(
         raw = body.refresh_token
     await auth_service.logout(db, raw_refresh=raw, user=user)
     response.delete_cookie(settings.refresh_cookie_name, path="/api/v1/auth")
-    response.delete_cookie("krtime_access", path="/")
+    response.delete_cookie(settings.access_cookie_name, path="/")
     return MessageOut(message="Logged out")
 
 

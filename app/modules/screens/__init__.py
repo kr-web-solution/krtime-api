@@ -1,0 +1,1 @@
+"""Screen-shaped BFF endpoints."""

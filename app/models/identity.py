@@ -1,12 +1,13 @@
-"""Users, refresh tokens, login attempts."""
+"""Users, refresh tokens, login attempts, signup drafts."""
 
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -18,7 +19,9 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin, OrgScopedMixin, SoftDelete
     __table_args__ = (UniqueConstraint("organization_id", "email", name="uq_users_org_email"),)
 
     email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Primary login identity for all accounts (owners, managers, workers).
+    phone: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    gender: Mapped[str | None] = mapped_column(String(32), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -60,3 +63,15 @@ class LoginAttempt(Base, UUIDPrimaryKeyMixin):
     success: Mapped[bool] = mapped_column(Boolean, nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SignupDraft(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Anonymous multi-step owner signup progress (no password stored)."""
+
+    __tablename__ = "signup_drafts"
+
+    session_token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    owner_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

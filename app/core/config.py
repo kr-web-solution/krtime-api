@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     jwt_access_token_minutes: int = Field(default=10, alias="JWT_ACCESS_TOKEN_MINUTES")
     jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
     refresh_cookie_name: str = Field(default="krtime_refresh", alias="REFRESH_COOKIE_NAME")
+    access_cookie_name: str = Field(default="krtime_access", alias="ACCESS_COOKIE_NAME")
     refresh_cookie_secure: bool = Field(default=True, alias="REFRESH_COOKIE_SECURE")
     refresh_cookie_samesite: str = Field(default="lax", alias="REFRESH_COOKIE_SAMESITE")
     refresh_token_days: int = Field(default=14, alias="JWT_REFRESH_TOKEN_DAYS")

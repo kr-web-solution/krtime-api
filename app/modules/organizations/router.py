@@ -304,7 +304,6 @@ async def list_departments(
             id=str(d.id),
             name=d.name,
             parent_id=str(d.parent_id) if d.parent_id else None,
-            organization_id=str(d.organization_id),
         )
         for d in rows
     ]
@@ -328,7 +327,6 @@ async def create_department(
         id=str(dep.id),
         name=dep.name,
         parent_id=str(dep.parent_id) if dep.parent_id else None,
-        organization_id=str(dep.organization_id),
     )
 
 
@@ -350,7 +348,6 @@ async def list_designations(
             id=str(d.id),
             name=d.name,
             level=d.level,
-            organization_id=str(d.organization_id),
         )
         for d in rows
     ]
@@ -374,7 +371,6 @@ async def create_designation(
         id=str(des.id),
         name=des.name,
         level=des.level,
-        organization_id=str(des.organization_id),
     )
 
 
@@ -414,7 +410,6 @@ async def _get_scoped_office(
 def _office_out(o: Office) -> OfficeOut:
     return OfficeOut(
         id=str(o.id),
-        organization_id=str(o.organization_id),
         name=o.name,
         code=o.code,
         address=o.address,

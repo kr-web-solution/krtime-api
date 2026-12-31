@@ -6,7 +6,9 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, Text, UniqueConstraint
+from decimal import Decimal
+
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -72,6 +74,10 @@ class Employee(Base, UUIDPrimaryKeyMixin, TimestampMixin, OrgScopedMixin, SoftDe
     bank_details_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     statutory_details_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     exit_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # daily | hourly | shift | monthly (legacy salary template)
+    wage_model: Mapped[str] = mapped_column(String(32), nullable=False, default="monthly")
+    wage_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    wage_currency: Mapped[str] = mapped_column(String(8), nullable=False, default="INR")
 
 
 class EmployeeOfficeAssignment(Base, UUIDPrimaryKeyMixin, TimestampMixin):

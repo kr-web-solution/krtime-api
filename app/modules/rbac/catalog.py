@@ -83,6 +83,12 @@ PERMISSION_CATALOG: tuple[PermissionDef, ...] = (
     PermissionDef("consent.view", "reports", "View consent records", SCOPE_ORG),
     PermissionDef("settings.manage", "settings", "Manage settings", SCOPE_ORG),
     PermissionDef("retention.manage", "settings", "Manage retention", SCOPE_ORG),
+    PermissionDef("roster.manage", "shifts", "Manage roster and open shifts", SCOPE_OFFICE),
+    PermissionDef("tasks.manage", "tasks", "Manage task templates and board", SCOPE_OFFICE),
+    PermissionDef("tasks.own", "tasks", "View and complete own tasks", SCOPE_OWN),
+    PermissionDef("tips.manage", "finance", "Manage tip pools", SCOPE_OFFICE),
+    PermissionDef("billing.view", "billing", "View subscription", SCOPE_ORG),
+    PermissionDef("billing.manage", "billing", "Manage subscription", SCOPE_ORG),
 )
 
 SCOPE_WIDTH = {"OWN": 1, "TEAM": 2, "OFFICE": 3, "ORGANIZATION": 4}
