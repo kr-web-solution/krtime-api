@@ -69,6 +69,7 @@ async def notify(
                 body=body,
                 data=row.data,
                 priority=priority,
+                notif_id=str(row.id),
             )
             sent_any = sent_any or ok
         row.push_status = "sent" if sent_any else "queued"
