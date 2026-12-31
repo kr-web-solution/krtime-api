@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Employee, Shift
+from app.models import Employee, Office, Shift
 from app.models.workforce import OpenShift, RosterAssignment, ShiftSwapRequest
 from app.modules.rbac.service import Actor
 from app.modules.screens import cache as screen_cache
@@ -96,8 +96,19 @@ async def upsert_assignment(
     status: str = "ASSIGNED",
     notes: str | None = None,
 ) -> RosterAssignment:
+    emp = await db.get(Employee, employee_id)
+    if emp is None or emp.organization_id != org_id or emp.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Employee not found in organization")
+    office = await db.get(Office, office_id)
+    if office is None or office.organization_id != org_id or office.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Office not found in organization")
+    if shift_id is not None:
+        shift = await db.get(Shift, shift_id)
+        if shift is None or shift.organization_id != org_id:
+            raise HTTPException(status_code=404, detail="Shift not found in organization")
     row = await db.scalar(
         select(RosterAssignment).where(
+            RosterAssignment.organization_id == org_id,
             RosterAssignment.employee_id == employee_id,
             RosterAssignment.work_date == work_date,
         )
@@ -199,6 +210,17 @@ async def create_swap(
     target_assignment_id: UUID | None,
     reason: str | None,
 ) -> ShiftSwapRequest:
+    req_assignment = await db.get(RosterAssignment, requester_assignment_id)
+    if req_assignment is None or req_assignment.organization_id != org_id:
+        raise HTTPException(status_code=404, detail="Requester assignment not found in organization")
+    if target_employee_id is not None:
+        target_emp = await db.get(Employee, target_employee_id)
+        if target_emp is None or target_emp.organization_id != org_id or target_emp.deleted_at is not None:
+            raise HTTPException(status_code=404, detail="Target employee not found in organization")
+    if target_assignment_id is not None:
+        target_assignment = await db.get(RosterAssignment, target_assignment_id)
+        if target_assignment is None or target_assignment.organization_id != org_id:
+            raise HTTPException(status_code=404, detail="Target assignment not found in organization")
     now = datetime.now(UTC)
     req = ShiftSwapRequest(
         id=uuid4(),

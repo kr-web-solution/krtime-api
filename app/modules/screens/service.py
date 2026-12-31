@@ -22,6 +22,7 @@ from app.models import (
     PresenceSession,
     RegularizationRequest,
     Role,
+    User,
 )
 from app.models.payroll import PayrollPeriod, PayrollRun
 from app.models.payslip import Payslip
@@ -43,16 +44,22 @@ async def _has(db: AsyncSession, actor: Actor, code: str) -> bool:
     )
 
 
+def _actor_cache_key(actor: Actor) -> str:
+    """Scope BFF caches to the caller so permissions/office filters never leak."""
+    return f"u={actor.user_id}"
+
+
 async def owner_dashboard(
     db: AsyncSession,
     *,
-    user,
+    user: User,
     actor: Actor,
     work_date: date | None = None,
 ) -> dict[str, Any]:
     org_id = actor.organization_id
     d = work_date or date.today()
-    scope = f"date={d.isoformat()}"
+    pv = getattr(user, "permission_version", 0)
+    scope = f"{_actor_cache_key(actor)}:pv={pv}:date={d.isoformat()}"
     cached = await screen_cache.get_cached(org_id, "owner-dashboard", scope)
     if cached:
         cached["cache_hit"] = True
@@ -62,10 +69,10 @@ async def owner_dashboard(
     me = await auth_service.me_payload(db, user)
     org = None
     if await _has(db, actor, "org.view"):
-        row = await db.get(Organization, org_id)
-        if row:
+        org_row = await db.get(Organization, org_id)
+        if org_row:
             # Name + code only — org UUID is already in the session (/auth/me).
-            org = {"name": row.name, "code": row.code}
+            org = {"name": org_row.name, "code": org_row.code}
 
     offices: list[dict[str, Any]] = []
     if await _has(db, actor, "offices.view"):
@@ -110,13 +117,13 @@ async def owner_dashboard(
             else:
                 cq = cq.where(False)  # type: ignore[arg-type]
                 hq = hq.where(False)  # type: ignore[arg-type]
-        emp_count = int(await db.scalar(cq) or 0)
+        emp_count = await db.scalar(cq) or 0
         for oid, n in await db.execute(hq):
             emp_by_office[str(oid) if oid else ""] = int(n)
 
     role_count = 0
     if await _has(db, actor, "roles.view"):
-        role_count = int(
+        role_count = (
             await db.scalar(
                 select(func.count()).select_from(Role).where(Role.organization_id == org_id)
             )
@@ -137,7 +144,7 @@ async def owner_dashboard(
                 live_q = live_q.where(AttendanceSession.office_id.in_(allowed))
             else:
                 live_q = live_q.where(False)  # type: ignore[arg-type]
-        live_count = int(await db.scalar(live_q) or 0)
+        live_count = await db.scalar(live_q) or 0
 
         today_q = select(func.count()).select_from(AttendanceSession).where(
             AttendanceSession.organization_id == org_id,
@@ -148,7 +155,7 @@ async def owner_dashboard(
             today_q = today_q.where(AttendanceSession.office_id.in_(allowed))
         elif allowed is not None:
             today_q = today_q.where(False)  # type: ignore[arg-type]
-        present_today = int(await db.scalar(today_q) or 0)
+        present_today = await db.scalar(today_q) or 0
 
         br = await branches_live(
             db,
@@ -160,7 +167,7 @@ async def owner_dashboard(
 
     pending_leave = 0
     if await _has(db, actor, "leave.approve"):
-        pending_leave = int(
+        pending_leave = (
             await db.scalar(
                 select(func.count())
                 .select_from(LeaveRequest)
@@ -174,7 +181,7 @@ async def owner_dashboard(
 
     pending_reg = 0
     if await _has(db, actor, "regularization.approve"):
-        pending_reg = int(
+        pending_reg = (
             await db.scalar(
                 select(func.count())
                 .select_from(RegularizationRequest)
@@ -188,7 +195,7 @@ async def owner_dashboard(
 
     pending_devices = 0
     if me.get("is_super_admin") or await _has(db, actor, "devices.approve"):
-        pending_devices = int(
+        pending_devices = (
             await db.scalar(
                 select(func.count())
                 .select_from(DeviceChangeRequest)
@@ -202,7 +209,7 @@ async def owner_dashboard(
 
     open_presence_alerts = 0
     if await _has(db, actor, "presence.view"):
-        open_presence_alerts = int(
+        open_presence_alerts = (
             await db.scalar(
                 select(func.count())
                 .select_from(PresenceAlert)
@@ -306,8 +313,8 @@ async def owner_dashboard(
         for s in live_rows:
             oid = str(s.office_id)
             live_by_office[oid] = live_by_office.get(oid, 0) + 1
-        for row in company_rows:
-            row["live_count"] = live_by_office.get(row["office_id"], 0)
+        for company_row in company_rows:
+            company_row["live_count"] = live_by_office.get(str(company_row["office_id"]), 0)
 
     payload = {
         "date": d.isoformat(),
@@ -336,7 +343,7 @@ async def attendance_live(
     office_id: UUID | None = None,
 ) -> dict[str, Any]:
     org_id = actor.organization_id
-    scope = f"office={office_id or 'all'}"
+    scope = f"{_actor_cache_key(actor)}:office={office_id or 'all'}"
     cached = await screen_cache.get_cached(org_id, "attendance-live", scope)
     if cached:
         cached["cache_hit"] = True
@@ -363,7 +370,9 @@ async def attendance_live(
     elif allowed is not None:
         if allowed:
             sq = sq.where(AttendanceSession.office_id.in_(allowed))
-            sessions_rows = list(await db.scalars(sq.order_by(AttendanceSession.check_in_at.desc())))
+            sessions_rows = list(
+                await db.scalars(sq.order_by(AttendanceSession.check_in_at.desc()))
+            )
     else:
         sessions_rows = list(await db.scalars(sq.order_by(AttendanceSession.check_in_at.desc())))
 
@@ -377,7 +386,9 @@ async def attendance_live(
         {
             "id": str(s.id),
             "employee_id": str(s.employee_id),
-            "employee_code": emp_map[s.employee_id].employee_code if s.employee_id in emp_map else "",
+            "employee_code": (
+                emp_map[s.employee_id].employee_code if s.employee_id in emp_map else ""
+            ),
             "full_name": emp_map[s.employee_id].full_name if s.employee_id in emp_map else "",
             "office_id": str(s.office_id),
             "check_in_at": s.check_in_at.isoformat() if s.check_in_at else None,
@@ -437,7 +448,8 @@ async def attendance_live(
 
 async def hr_desk(db: AsyncSession, *, actor: Actor) -> dict[str, Any]:
     org_id = actor.organization_id
-    cached = await screen_cache.get_cached(org_id, "hr-desk", "all")
+    scope = _actor_cache_key(actor)
+    cached = await screen_cache.get_cached(org_id, "hr-desk", scope)
     if cached:
         cached["cache_hit"] = True
         return cached
@@ -465,7 +477,7 @@ async def hr_desk(db: AsyncSession, *, actor: Actor) -> dict[str, Any]:
 
     reg_rows = []
     if await _has(db, actor, "regularization.approve"):
-        for r in await db.scalars(
+        for rr in await db.scalars(
             select(RegularizationRequest)
             .where(
                 RegularizationRequest.organization_id == org_id,
@@ -476,30 +488,33 @@ async def hr_desk(db: AsyncSession, *, actor: Actor) -> dict[str, Any]:
         ):
             reg_rows.append(
                 {
-                    "id": str(r.id),
-                    "employee_id": str(r.employee_id),
-                    "status": r.status,
-                    "work_date": r.work_date.isoformat() if getattr(r, "work_date", None) else None,
+                    "id": str(rr.id),
+                    "employee_id": str(rr.employee_id),
+                    "status": rr.status,
+                    "work_date": (
+                        rr.work_date.isoformat() if getattr(rr, "work_date", None) else None
+                    ),
                 }
             )
 
     ot_rows = []
-    for r in await db.scalars(
-        select(OvertimeRequest)
-        .where(
-            OvertimeRequest.organization_id == org_id,
-            OvertimeRequest.status == "PENDING",
-        )
-        .order_by(OvertimeRequest.created_at.desc())
-        .limit(40)
-    ):
-        ot_rows.append(
-            {
-                "id": str(r.id),
-                "employee_id": str(r.employee_id),
-                "status": r.status,
-            }
-        )
+    if await _has(db, actor, "overtime.approve") or await _has(db, actor, "regularization.approve"):
+        for otr in await db.scalars(
+            select(OvertimeRequest)
+            .where(
+                OvertimeRequest.organization_id == org_id,
+                OvertimeRequest.status == "PENDING",
+            )
+            .order_by(OvertimeRequest.created_at.desc())
+            .limit(40)
+        ):
+            ot_rows.append(
+                {
+                    "id": str(otr.id),
+                    "employee_id": str(otr.employee_id),
+                    "status": otr.status,
+                }
+            )
 
     payload = {
         "generated_at": datetime.now(UTC).isoformat(),
@@ -513,7 +528,7 @@ async def hr_desk(db: AsyncSession, *, actor: Actor) -> dict[str, Any]:
         "regularization_queue": reg_rows,
         "overtime_queue": ot_rows,
     }
-    await screen_cache.set_cached(org_id, "hr-desk", "all", payload, ttl=15)
+    await screen_cache.set_cached(org_id, "hr-desk", scope, payload, ttl=15)
     return payload
 
 
@@ -524,7 +539,7 @@ async def people_screen(
     office_id: UUID | None = None,
 ) -> dict[str, Any]:
     org_id = actor.organization_id
-    scope = f"office={office_id or 'all'}"
+    scope = f"{_actor_cache_key(actor)}:office={office_id or 'all'}"
     cached = await screen_cache.get_cached(org_id, "people", scope)
     if cached:
         cached["cache_hit"] = True
@@ -539,7 +554,7 @@ async def people_screen(
         q = q.where(Employee.primary_office_id == office_id)
     elif allowed is not None:
         if not allowed:
-            payload = {
+            payload: dict[str, Any] = {
                 "generated_at": datetime.now(UTC).isoformat(),
                 "employees": [],
                 "total": 0,
@@ -650,7 +665,7 @@ async def payroll_screen(
     return payload
 
 
-async def employee_home(db: AsyncSession, *, user, actor: Actor) -> dict[str, Any]:
+async def employee_home(db: AsyncSession, *, user: User, actor: Actor) -> dict[str, Any]:
     """Mobile / employee home — single payload."""
     org_id = actor.organization_id
     emp = await db.scalar(select(Employee).where(Employee.user_id == user.id))
@@ -739,7 +754,7 @@ async def employee_home(db: AsyncSession, *, user, actor: Actor) -> dict[str, An
     task_open = 0
     schedule_today = None
     if emp:
-        payslip_count = int(
+        payslip_count = (
             await db.scalar(
                 select(func.count()).select_from(Payslip).where(Payslip.employee_id == emp.id)
             )
@@ -761,7 +776,7 @@ async def employee_home(db: AsyncSession, *, user, actor: Actor) -> dict[str, An
                     "office_id": str(ra.office_id) if ra.office_id else None,
                     "status": ra.status,
                 }
-            task_open = int(
+            task_open = (
                 await db.scalar(
                     select(func.count())
                     .select_from(TaskAssignment)

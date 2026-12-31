@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import CurrentUser, get_current_user, require
 from app.models import Employee
@@ -129,19 +132,19 @@ async def subscribe(
             id=uuid4(),
             organization_id=org_id,
             plan_id=plan.id,
-            status="active",
+            status="pending_payment",
             seat_limit=plan.seat_limit,
-            current_period_end=date.today() + timedelta(days=30),
-            meta={},
+            current_period_end=None,
+            meta={"requested_plan": plan.code, "requested_at": now.isoformat()},
             created_at=now,
             updated_at=now,
         )
         db.add(sub)
     else:
         sub.plan_id = plan.id
-        sub.status = "active"
+        sub.status = "pending_payment"
         sub.seat_limit = plan.seat_limit
-        sub.current_period_end = date.today() + timedelta(days=30)
+        sub.meta = {**(sub.meta or {}), "requested_plan": plan.code, "requested_at": now.isoformat()}
         sub.updated_at = now
     await db.commit()
     await screen_cache.invalidate(org_id, "owner-dashboard")
@@ -150,15 +153,27 @@ async def subscribe(
         "plan_code": plan.code,
         "seat_limit": sub.seat_limit,
         "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
+        "requires_payment": True,
     }
 
 
 @router.post("/webhooks")
 async def billing_webhook(
+    request: Request,
     payload: WebhookIn,
     db: Annotated[AsyncSession, Depends(get_db)],
+    x_billing_signature: Annotated[str | None, Header(alias="X-Billing-Signature")] = None,
 ) -> dict[str, str]:
-    """Provider-agnostic webhook sink — updates subscription by external id."""
+    """Provider-agnostic webhook sink — requires HMAC-SHA256 signature verification."""
+    settings = get_settings()
+    secret = (settings.billing_webhook_secret or "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Billing webhook secret not configured")
+    raw_body = await request.body()
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    provided = (x_billing_signature or "").strip().removeprefix("sha256=")
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
     if not payload.external_subscription_id and not payload.external_customer_id:
         raise HTTPException(status_code=400, detail="Missing external id")
     q = select(OrganizationSubscription)
@@ -173,6 +188,8 @@ async def billing_webhook(
         return {"status": "ignored"}
     if payload.status:
         sub.status = payload.status
+        if payload.status == "active":
+            sub.current_period_end = date.today() + timedelta(days=30)
     sub.meta = {**(sub.meta or {}), "last_event": payload.event, **payload.meta}
     sub.updated_at = datetime.now(UTC)
     await db.commit()
@@ -223,11 +240,7 @@ async def whatsapp_send(
     )
     db.add(row)
     await db.commit()
-    # Provider hook — mark sent locally until WhatsApp Business API is wired.
-    row.status = "SENT"
-    row.provider_id = f"local-{row.id.hex[:12]}"
-    row.updated_at = datetime.now(UTC)
-    await db.commit()
+    # Stay QUEUED until a real WhatsApp Business API provider delivers the message.
     return {"id": str(row.id), "status": row.status, "provider_id": row.provider_id}
 
 

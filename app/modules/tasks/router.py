@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import CurrentUser, get_current_user, require
-from app.models import Employee
+from app.models import Employee, Office
 from app.models.workforce import TaskAssignment, TaskTemplate
 from app.modules.screens import cache as screen_cache
 
@@ -87,15 +87,25 @@ async def assign_task(
     db: Annotated[AsyncSession, Depends(get_db)],
     current: Annotated[CurrentUser, Depends(require("shifts.manage"))],
 ) -> dict[str, Any]:
+    org_id = current.actor.organization_id
+    emp = await db.get(Employee, payload.employee_id)
+    if emp is None or emp.organization_id != org_id or emp.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Employee not found in organization")
+    if payload.office_id is not None:
+        office = await db.get(Office, payload.office_id)
+        if office is None or office.organization_id != org_id or office.deleted_at is not None:
+            raise HTTPException(status_code=404, detail="Office not found in organization")
     checklist = payload.checklist
-    if payload.template_id and not checklist:
+    if payload.template_id:
         tmpl = await db.get(TaskTemplate, payload.template_id)
-        if tmpl:
+        if tmpl is None or tmpl.organization_id != org_id:
+            raise HTTPException(status_code=404, detail="Task template not found in organization")
+        if not checklist:
             checklist = list(tmpl.checklist or [])
     now = datetime.now(UTC)
     row = TaskAssignment(
         id=uuid4(),
-        organization_id=current.actor.organization_id,
+        organization_id=org_id,
         template_id=payload.template_id,
         employee_id=payload.employee_id,
         office_id=payload.office_id,

@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8000, alias="API_PORT")
 
     metrics_token: str = Field(default="", alias="METRICS_TOKEN")
+    billing_webhook_secret: str = Field(default="", alias="BILLING_WEBHOOK_SECRET")
 
     # Optional FCM — prefer FCM_CREDENTIALS_FILE in Dokploy (inline JSON often breaks env parsing).
     fcm_project_id: str = Field(default="", alias="FCM_PROJECT_ID")

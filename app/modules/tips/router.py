@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import CurrentUser, require
+from app.models import Employee, Office
 from app.models.workforce import TipLine, TipPool
 
 router = APIRouter(prefix="/api/v1/tips", tags=["tips"])
@@ -41,10 +42,14 @@ async def create_pool(
     db: Annotated[AsyncSession, Depends(get_db)],
     current: Annotated[CurrentUser, Depends(require("payroll.adjust"))],
 ) -> dict[str, Any]:
+    org_id = current.actor.organization_id
+    office = await db.get(Office, payload.office_id)
+    if office is None or office.organization_id != org_id or office.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Office not found in organization")
     now = datetime.now(UTC)
     pool = TipPool(
         id=uuid4(),
-        organization_id=current.actor.organization_id,
+        organization_id=org_id,
         office_id=payload.office_id,
         work_date=payload.work_date,
         total_amount=payload.total_amount,
@@ -102,6 +107,9 @@ async def distribute(
     now = datetime.now(UTC)
     total = Decimal("0")
     for line in payload.lines:
+        emp = await db.get(Employee, line.employee_id)
+        if emp is None or emp.organization_id != current.actor.organization_id or emp.deleted_at is not None:
+            raise HTTPException(status_code=404, detail=f"Employee {line.employee_id} not found in organization")
         total += Decimal(line.amount)
         db.add(
             TipLine(
